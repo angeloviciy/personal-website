@@ -182,6 +182,98 @@
             color: rgb(178, 34, 34);
         }
 
+        /* Readings: the bookcase, then one shelf's titles. */
+        #readings {
+            max-width: none;
+        }
+
+        .case-view {
+            display: flex;
+            align-items: stretch;
+            gap: 1.5rem;
+            /* Balance the label column, so the case sits at the centre. */
+            margin-right: 9.5rem;
+        }
+
+        .case-labels {
+            position: relative;
+            width: 8rem;
+            flex: none;
+        }
+
+        .case-labels a {
+            position: absolute;
+            right: 0;
+            transform: translateY(-50%);
+            font-size: 13px;
+            line-height: 1.4;
+            text-align: right;
+            white-space: nowrap;
+            color: var(--fg-3);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+
+        .case-labels a:hover,
+        .case-labels a.hot {
+            color: rgb(178, 34, 34);
+        }
+
+        #bookcase {
+            display: block;
+            height: min(72vh, 660px);
+            width: calc(min(72vh, 660px) * 0.86);
+        }
+
+        .shelf-view {
+            margin: 0 auto;
+            text-align: right;
+            max-width: 360px;
+            width: 100%;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .shelf-head {
+            font-size: 13px;
+            color: var(--fg-3);
+            margin-bottom: 2rem;
+        }
+
+        .shelf-back {
+            font-size: 13px;
+            color: var(--fg-3);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+
+        .shelf-back:hover {
+            color: var(--fg);
+        }
+
+        @media (max-width: 640px) {
+            .case-view {
+                gap: 0.75rem;
+                margin-right: 0;
+            }
+
+            .case-labels {
+                width: 5.5rem;
+            }
+
+            .case-labels a {
+                white-space: normal;
+                font-size: 12px;
+            }
+
+            #bookcase {
+                width: calc(100vw - 3rem - 6.25rem);
+                height: calc((100vw - 3rem - 6.25rem) / 0.86);
+            }
+        }
+
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(8px); }
             to { opacity: 1; transform: translateY(0); }
@@ -223,37 +315,14 @@
             </p>
         </div>
 
-        <div id="readings" class="panel list anim">
-            <a class="list-item" href="https://www.docdroid.net/sFE8Iof/clark-natural-born-cyborgs-pdf" target="_blank" rel="noopener noreferrer">
-                Natural-Born Cyborgs
-                <div class="item-sub">Andy Clark</div>
-            </a>
-            <a class="list-item" href="http://hyperreal.org/~mpesce/caiia.html" target="_blank" rel="noopener noreferrer">
-                Ritual and the Virtual
-                <div class="item-sub">Mark Pesce</div>
-            </a>
-            <a class="list-item" href="https://tachilab.org/en/about/telexistence.html" target="_blank" rel="noopener noreferrer">
-                Telexistence
-                <div class="item-sub">Susumu Tachi</div>
-            </a>
-            <a class="list-item" href="https://www.readingdesign.org/open-sky" target="_blank" rel="noopener noreferrer">
-                Open Sky
-                <div class="item-sub">Paul Virilio</div>
-            </a>
-
-            <hr class="rule">
-            <a class="list-item" href="https://monoskop.org/images/e/e3/Beer_Stafford_Designing_Freedom.pdf" target="_blank" rel="noopener noreferrer">
-                Designing Freedom
-                <div class="item-sub">Stafford Beer</div>
-            </a>
-            <a class="list-item" href="https://s3.us-west-1.wasabisys.com/luminist/EB/L/Le%20Guin%20-%20The%20Dispossessed.pdf" target="_blank" rel="noopener noreferrer">
-                The Dispossessed
-                <div class="item-sub">Ursula K. Le Guin</div>
-            </a>
-            <a class="list-item" href="https://nrotc.arizona.edu/sites/default/files/2022-10/Leadership%20-%20GEN%20Matthew%20H.%20Ridgway.pdf" target="_blank" rel="noopener noreferrer">
-                Leadership
-                <div class="item-sub">Gen. Matthew Ridgway</div>
-            </a>
+        <div id="readings" class="panel anim">
+            <!-- The bookcase: one shelf per section of readings.json. -->
+            <div class="case-view">
+                <nav class="case-labels" aria-label="Shelves"></nav>
+                <canvas id="bookcase" role="img" aria-label="A bookcase of vellum and leather volumes, after Crespi's library shelves, rendered in ASCII. Each shelf is a section of readings."></canvas>
+            </div>
+            <!-- One shelf's titles. -->
+            <div class="shelf-view list" hidden></div>
         </div>
 
         <div id="writings" class="panel list anim">
@@ -269,20 +338,122 @@
         <a id="email-link" href="#">email</a>
     </div>
 
+    <script src="assets/shelf.js"></script>
     <script>
-        function showPage(page) {
+        // ---------------------------------------------------------- readings
+        // readings.json is a flat list: {"group": "On ..."} begins a shelf,
+        // and the entries after it, {"title", "author", "url"}, are its books.
+        // A shelf is addressed as #readings/<its name, less "On">.
+        let shelves = null, bookcase = null;
+        const caseView = document.querySelector('.case-view');
+        const shelfView = document.querySelector('.shelf-view');
+        const labels = document.querySelector('.case-labels');
+
+        const slug = (s) => s.replace(/^on\s+/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+        function el(tag, cls, text) {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text) e.textContent = text;
+            return e;
+        }
+
+        function replay(node) {
+            node.classList.remove('anim');
+            void node.offsetWidth;
+            node.classList.add('anim');
+        }
+
+        function placeLabels() {
+            if (!bookcase) return;
+            bookcase.bays().forEach((b, i) => {
+                labels.children[i].style.top = (b.top + b.bottom) / 2 + 'px';
+            });
+        }
+
+        function loadShelves() {
+            return fetch('readings.json').then((r) => r.json()).then((list) => {
+                shelves = [];
+                for (const e of list) {
+                    if (e.group) shelves.push({ title: e.group, id: slug(e.group), books: [] });
+                    else if (e.title && shelves.length) shelves[shelves.length - 1].books.push(e);
+                }
+                shelves.forEach((s, i) => {
+                    const a = el('a', null, s.title);
+                    a.href = '#readings/' + s.id;
+                    a.onmouseenter = () => bookcase && bookcase.setHover(i);
+                    a.onmouseleave = () => bookcase && bookcase.setHover(-1);
+                    labels.appendChild(a);
+                });
+                bookcase = Bookcase(document.getElementById('bookcase'), {
+                    shelves: shelves.length,
+                    onHover: (i) => [...labels.children].forEach((a, k) => a.classList.toggle('hot', k === i)),
+                    onPick: (i) => { location.hash = 'readings/' + shelves[i].id; },
+                    onLayout: placeLabels,
+                });
+            });
+        }
+
+        function showShelf(id) {
+            const shelf = shelves && shelves.find((s) => s.id === id);
+            if (!shelf) {
+                // The bookcase.
+                shelfView.hidden = true;
+                caseView.hidden = false;
+                replay(caseView);
+                if (bookcase) {
+                    bookcase.setHover(-1);
+                    bookcase.start();
+                    placeLabels();
+                }
+                return;
+            }
+            if (bookcase) bookcase.stop();
+            caseView.hidden = true;
+            shelfView.hidden = false;
+            shelfView.replaceChildren();
+            shelfView.appendChild(el('div', 'shelf-head anim', shelf.title));
+            // The titles come down off the shelf one after another.
+            shelf.books.forEach((b, i) => {
+                const a = el('a', 'list-item anim', b.title);
+                a.href = b.url;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.style.animationDelay = 0.08 + i * 0.05 + 's';
+                a.appendChild(el('div', 'item-sub', b.author));
+                shelfView.appendChild(a);
+            });
+            const foot = el('div', 'anim');
+            foot.style.animationDelay = 0.08 + shelf.books.length * 0.05 + 's';
+            foot.appendChild(el('hr', 'rule'));
+            const back = el('a', 'shelf-back', 'back to the shelves');
+            back.href = '#readings';
+            foot.appendChild(back);
+            shelfView.appendChild(foot);
+        }
+
+        // ------------------------------------------------------------ pages
+        function showPage(page, sub) {
             document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
             document.querySelectorAll('.nav a').forEach(a => a.classList.remove('active'));
             document.getElementById(page).classList.add('active');
             document.querySelector('.nav a[data-page="' + page + '"]').classList.add('active');
+            if (page === 'readings') {
+                (shelves ? Promise.resolve() : loadShelves()).then(() => showShelf(sub));
+            } else if (bookcase) {
+                bookcase.stop();
+            }
         }
 
         function fromHash() {
-            const hash = location.hash.slice(1);
-            showPage(['about', 'readings', 'writings'].includes(hash) ? hash : 'about');
+            const [page, sub] = location.hash.slice(1).split('/');
+            showPage(['about', 'readings', 'writings'].includes(page) ? page : 'about', sub);
         }
 
         window.addEventListener('hashchange', fromHash);
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && location.hash.startsWith('#readings/')) location.hash = 'readings';
+        });
         fromHash();
 
         // Assemble the address at runtime so it never appears in the
