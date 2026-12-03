@@ -106,13 +106,16 @@
     paint.width = SW;
     paint.height = SH;
 
-    // On narrow (portrait) screens, fit the figures to the width, centre
-    // them, and lower the view a little; seed() adds a nearer row of grass
-    // so the bottom edge stays in grass tops rather than bare stems.
-    S = Math.min(H, W * 1.3) * zoom;
+    // On narrow (portrait) screens, fit the figures to the width and
+    // centre the motto-to-meadow group in the frame, so the sky above and
+    // the grass below share the spare height; seed() adds a nearer row of
+    // grass so the bottom edge stays in grass tops rather than bare stems.
+    S = Math.min(H, W * 1.45) * zoom;
     const narrow = W / S < 1;
     camX = narrow ? 0.07 : 0;
-    camY = Math.min(HORIZON, 1.25 - (1 - HORIZON) * (H / S));
+    const tall = Math.max(0, Math.min(1, (H / S - 1) / 0.3));
+    const low = 1.08 - (1 - HORIZON) * (H / S); // the frame's foot just below the near grass
+    camY = HORIZON + (low - HORIZON) * tall;
     seed();
     buildBanner();
     bgCache = cacheLayer(paintBackground);
@@ -395,6 +398,7 @@
   }
 
   // ----------------------------------------------------------------- grass
+  let bladeHaze = 0.6; // how far the farthest blades fade into the haze
   function seed() {
     mid = [];
     near = [];
@@ -411,7 +415,11 @@
     ].filter((tr) => tr.x > xl - 0.35 && tr.x < xr + 0.35);
     leaves = leaves.filter((l) => trees.includes(l.tr));
     // Fewer blades right in front of them, so they rise clear.
-    const sparse = (x, k, amt) => hash(k, 6, 7) < amt * Math.max(0, 1 - Math.abs(x - 0.02) / 0.32);
+    // On narrow screens they span the whole width, so thinning there would
+    // leave a pale band across the frame: keep the grass full instead.
+    const thin = span < 1.2 ? 0 : 1;
+    bladeHaze = span < 1.2 ? 0.2 : 0.6;
+    const sparse = (x, k, amt) => hash(k, 6, 7) < thin * amt * Math.max(0, 1 - Math.abs(x - 0.02) / 0.32);
     const nMid = Math.round(5200 * span / 1.6);
     for (let k = 0; k < nMid; k++) {
       const d = 0.03 + 0.97 * Math.pow(hash(k, 1, 7), 1.4);
@@ -466,7 +474,7 @@
     const w = wind(s.x, s.base, t);
     const lean = (s.bend * 0.5 + 0.1 + 0.6 * w + 0.07 * Math.sin(t * 2.1 + s.ph)) * s.h * 0.55;
     const tipX = s.x + lean, tipY = s.base - s.h + Math.abs(lean) * 0.35;
-    const haze = big ? 0 : (1 - s.d) * 0.6;
+    const haze = big ? 0 : (1 - s.d) * bladeHaze;
     const light = Math.min(1, 0.15 + s.tone * 0.4 + w * w * 0.7);
     const c = mix(mix(PALETTE.grassDark, s.tone < 0.15 ? PALETTE.grassLight : PALETTE.grass, light), HAZE, haze);
     const wb = big ? Math.max(0.0012, s.h * 0.011) : 0.0009 + s.h * 0.014;
