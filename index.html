@@ -92,6 +92,16 @@
             color: var(--fg);
         }
 
+        .corner-br {
+            bottom: 1.5rem;
+            right: 1.75rem;
+            text-align: right;
+            max-width: calc(100vw - 3.5rem);
+            font-size: 12px;
+            line-height: 1.5;
+            color: var(--fg-3);
+        }
+
         @keyframes fadeIn {
             from { opacity: 0; }
             to { opacity: 1; }
@@ -104,19 +114,10 @@
 
         .d2 { animation-delay: 0.2s; }
 
-        /* Laid over the motto in the scene by hercules.js. */
-        .banner-link {
-            position: fixed;
-            z-index: 1;
-            display: block;
-        }
-
     </style>
 </head>
 <body>
-    <canvas id="scene" role="img" aria-label="Hercules wrestles the Nemean lion, after Rubens, rendered in ASCII in a wind-blown meadow below rocks and a forest, with the words above them: It can be done."></canvas>
-
-    <a id="banner-link" class="banner-link" href="https://archive.org/details/dli.ernet.4393/page/n3/mode/2up" target="_blank" rel="noopener noreferrer" aria-label="It can be done."></a>
+    <canvas id="scene" role="img" aria-label="Hercules wrestles the Nemean lion, after Rubens, rendered in ASCII, standing in a patch of wind-blown grass."></canvas>
 
     <div class="overlay corner-tl anim">
         <div class="name"><a href="/">Yogev Angelovici</a></div>
@@ -131,6 +132,8 @@
         <a href="https://github.com/angeloviciy" target="_blank" rel="noopener noreferrer">github</a>
         <a id="email-link" href="#">email</a>
     </div>
+
+    <p class="overlay corner-br anim d2">A recreation of Rubens&rsquo; <i>Hercules and the Nemean Lion</i>.</p>
 
     <script src="assets/hercules.js"></script>
     <script>

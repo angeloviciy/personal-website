@@ -119,8 +119,8 @@ window.Bookcase = function (canvas, opts) {
     g.fill();
   }
 
-  const WOOD = { dark: [70, 42, 26], mid: [112, 72, 44], light: [168, 118, 76], edge: [196, 150, 104] };
-  const BACK = [122, 96, 70];
+  const WOOD = { dark: [96, 60, 22], mid: [156, 104, 44], light: [206, 156, 82], edge: [228, 190, 120] }; // oak
+  const BACK = [150, 110, 60];
 
   function paintStill(g) {
     const x0 = CASE.side, x1 = A - CASE.side;
@@ -220,9 +220,9 @@ window.Bookcase = function (canvas, opts) {
   const BINDINGS = [
     [0.52, [[196, 162, 106], [184, 148, 94], [172, 136, 86], [204, 174, 122]], "vellum"],
     [0.72, [[176, 126, 78], [150, 104, 62], [190, 146, 96]], "calf"],
-    [0.86, [[100, 62, 38], [82, 50, 32]], "calf"],
-    [0.95, [[156, 56, 38], [128, 44, 32]], "calf"],
-    [1.0, [[92, 102, 62], [70, 84, 66]], "calf"],
+    [0.84, [[112, 66, 30], [92, 54, 24]], "calf"],
+    [0.9, [[150, 156, 160], [120, 128, 134]], "calf"],
+    [1.0, [[14, 110, 70], [10, 88, 62]], "calf"],
   ];
   function binding(q) {
     const r = hash(q, 1, 40);
@@ -601,6 +601,9 @@ window.Bookcase = function (canvas, opts) {
         if (e < best) { best = e; bi = k; }
       }
       vec3 g = pow(col, vec3(1.6));
+      // A little more chroma, so the oak and bindings hold against the white.
+      float y = dot(g, vec3(0.299, 0.587, 0.114));
+      g = clamp(mix(vec3(y), g, 1.35), 0.0, 1.0);
       o = vec4(g, float(bi) / 255.0);
     }`;
 
@@ -620,7 +623,11 @@ window.Bookcase = function (canvas, opts) {
       float gi = floor(c.a * 255.0 + 0.5);
       vec2 f = (p - cell * uCellPx) / uCellPx;
       vec2 tile = vec2(mod(gi, 16.0), floor(gi / 16.0));
-      float a = min(1.0, texture(uAtlas, (tile + f) / vec2(16.0, 6.0)).a * 1.5);
+      float a = min(1.0, texture(uAtlas, (tile + f) / vec2(16.0, 6.0)).a * 1.8);
+      // A wash of the cell's colour between the strokes, as on the home
+      // page's figures, so the case reads as solid colour on large screens
+      // too. Empty cells (written as all zeros) stay the page's colour.
+      if (max(c.r, max(c.g, c.b)) > 0.0) a = max(a, 0.42);
       o = vec4(mix(uBg, c.rgb, a), 1.0);
     }`;
 
@@ -667,7 +674,7 @@ window.Bookcase = function (canvas, opts) {
       cellTex = tex(gl.NEAREST);
       cellFbo = gl.createFramebuffer();
     }
-    const atlas = glyphAtlas(cwd, chd, 700);
+    const atlas = glyphAtlas(cwd, chd, 800);
     [shapeA, shapeB] = shapeVectors(atlas, cwd, chd);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);

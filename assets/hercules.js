@@ -1,30 +1,28 @@
-/* Hercules and the Nemean lion, in a meadow below rocks and woods,
- * rendered as ASCII. A variant of the Demeter homepage (demeter.js),
- * sharing its renderer.
+/* Hercules and the Nemean lion, standing in a patch of grass on the
+ * bare white page, rendered as ASCII. A variant of the Demeter homepage
+ * (demeter.js), sharing its renderer.
  *
  * Two stages, after the way ASCII game renderers work:
  *
  *  1. Paint. A full-colour scene is painted with Canvas 2D in "world"
  *     units (1 = viewport height) at 2x3 samples per character cell.
- *     Sky, crags, the far wood, tree limbs and the figures (Rubens'
- *     painting, matted by pipeline/painting_mask.py) are cached; the
- *     grass and the trees' leaves are repainted every frame.
+ *     The meadow and the figures (Rubens' painting, matted by
+ *     pipeline/painting_mask.py, then richened by richFigure) are cached;
+ *     the grass is repainted every frame. Everything but the grass around
+ *     their feet is then faded out to white (footMask).
  *
  *  2. Glyph. WebGL2 reduces each cell to a 2x3 grid of ink samples and
  *     picks the printable-ASCII glyph whose own 2x3 ink distribution is
  *     nearest (shape-matching, not just brightness), coloured with the
  *     cell's average colour. Hercules and the lion are matched the same
  *     way on a grid of glyphs half the size, so their faces hold detail.
- *     Leaves blown from the trees are forced glyphs on that fine grid,
- *     laid over the result, as is the motto above them. A second pass draws
- *     the glyphs from an atlas onto the white page.
+ *     A second pass draws the glyphs from an atlas onto the white page.
  */
 (function () {
   const canvas = document.getElementById("scene");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const MONO = 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace';
-  const SERIF = '"Times New Roman", Times, Georgia, serif';
   const GLYPHS = Array.from({ length: 95 }, (_, k) => String.fromCharCode(32 + k)).join("");
   const SX = 2, SY = 3; // paint samples per cell: one per glyph-shape region
 
@@ -94,7 +92,7 @@
     ch = chd / dpr;
     cols = Math.ceil(Wd / cwd);
     rows = Math.ceil(Hd / chd);
-    // The leaf layer (blown leaves and the maxim) uses glyphs half as big.
+    // The fine layer (the figures) uses glyphs half as big.
     fcw = Math.max(2, Math.round(cwd / 2));
     fch = Math.max(3, Math.round(chd / 2));
     fcols = Math.ceil(Wd / fcw);
@@ -106,18 +104,16 @@
     paint.width = SW;
     paint.height = SH;
 
-    // On narrow (portrait) screens, fit the figures to the width and
-    // centre the motto-to-meadow group in the frame, so the sky above and
-    // the grass below share the spare height; seed() adds a nearer row of
-    // grass so the bottom edge stays in grass tops rather than bare stems.
+    // On narrow (portrait) screens, fit the figures to the width; on tall
+    // ones, centre them and their grass in the frame.
     S = Math.min(H, W * 1.45) * zoom;
     const narrow = W / S < 1;
     camX = narrow ? 0.07 : 0;
     const tall = Math.max(0, Math.min(1, (H / S - 1) / 0.3));
-    const low = 1.08 - (1 - HORIZON) * (H / S); // the frame's foot just below the near grass
-    camY = HORIZON + (low - HORIZON) * tall;
+    // The figures and their grass (about y 0.22 to 0.86) centred in the frame.
+    const centred = 0.54 + (HORIZON - 0.5) * (H / S);
+    camY = HORIZON + (centred - HORIZON) * tall;
     seed();
-    buildBanner();
     bgCache = cacheLayer(paintBackground);
     figCache = cacheLayer(paintFigure);
     figureBox();
@@ -232,35 +228,6 @@
     // Sky
     g.fillStyle = linear(g, 0, -1, 0, HORIZON, [[0, PALETTE.skyTop], [0.7, "#fcfcfa"], [1, PALETTE.skyLow]]);
     g.fillRect(xl - 1, -2, xr - xl + 2, 4);
-    // Crags: a far, hazy range, then nearer cliffs to either side.
-    crag(g, xl - 0.2, -0.05, HORIZON - 0.3, HORIZON + 0.01, 1, 0.4);
-    crag(g, -0.15, xr + 0.25, HORIZON - 0.36, HORIZON + 0.01, 2, 0.35);
-    crag(g, xl - 0.1, -0.3, HORIZON - 0.2, HORIZON + 0.02, 3, 0.05);
-    crag(g, 0.3, xr + 0.1, HORIZON - 0.24, HORIZON + 0.02, 4, 0.02);
-    // The far wood along the foot of the rocks: banks of rounded crowns.
-    for (let k = 0; k < 1400; k++) {
-      const x = xl + hash(k, 1, 51) * (xr - xl);
-      const hgt = 0.03 + 0.05 * hash(Math.floor(x * 40), 2, 51);
-      const y = HORIZON + 0.01 - hash(k, 3, 51) * hgt;
-      const lit = hash(k, 4, 51);
-      const c = mix(mix(PALETTE.leafDark, PALETTE.leafLight, lit * 0.6), HAZE, 0.45 + (y < HORIZON - 0.03 ? 0.1 : 0));
-      oval(g, x, y, 0.006 + hash(k, 5, 51) * 0.007, 0.005 + hash(k, 6, 51) * 0.006, 0, rgb(c, 0.9));
-    }
-    // A nearer tree line: small round-crowned trees standing in the wood.
-    for (let k = 0; k < 46; k++) {
-      const x = xl + (k + hash(k, 1, 52)) / 46 * (xr - xl);
-      if (Math.abs(x) < 0.12) continue;
-      const hgt = 0.06 + hash(k, 2, 52) * 0.07;
-      const by = HORIZON + 0.012;
-      g.fillStyle = rgb(mix(PALETTE.bark, HAZE, 0.4));
-      g.fillRect(x - 0.002, by - hgt * 0.5, 0.004, hgt * 0.5);
-      for (let i = 0; i < 60; i++) {
-        const ang = hash(k * 61 + i, 3, 52) * 6.283, rad = Math.sqrt(hash(k * 61 + i, 4, 52)) * hgt * 0.38;
-        const lx = x + Math.cos(ang) * rad, ly = by - hgt * 0.62 + Math.sin(ang) * rad * 1.1;
-        const lit = Math.max(0, Math.min(1, 0.5 - Math.cos(ang) * rad / hgt * 1.5 - Math.sin(ang) * rad / hgt * 1.5 + (hash(k * 61 + i, 5, 52) - 0.5) * 0.4));
-        oval(g, lx, ly, 0.004, 0.003, 0, rgb(mix(mix(PALETTE.leafDark, PALETTE.leafLight, lit), HAZE, 0.3)));
-      }
-    }
     // Meadow, fading toward the wood.
     g.fillStyle = linear(g, 0, HORIZON, 0, 1.05, [[0, PALETTE.meadowFar], [0.35, "#dbe5bd"], [1, "#cfdcab"]]);
     g.fillRect(xl, HORIZON + 0.005, xr - xl, 1);
@@ -273,7 +240,6 @@
       const c = flower ? [236, 228, 196] : hash(k, 5, 5) < 0.5 ? mix(PALETTE.grassDark, HAZE, 1 - d) : mix(PALETTE.grassLight, HAZE, (1 - d) * 0.7);
       oval(g, x, y, 0.001 + d * 0.002, 0.002 + d * 0.006, 0, rgb(c, 0.9));
     }
-    for (const tr of trees) paintLimbs(g, tr);
   }
 
   // ---------------------------------------------------------------- trees
@@ -358,11 +324,60 @@
     FIGURE.headAt[0] + (px - FIGURE.head[0]) * FIGURE.scale,
     FIGURE.headAt[1] + (py - FIGURE.head[1]) * FIGURE.scale,
   ];
-  const STAND_DEPTH = 0.92; // meadow depth (blade base y) at which they stand
+  const STAND_DEPTH = 0.92;
+
+  // Rubens' colours, richened once: Hercules' flesh keeps its own warm
+  // rose and gains chroma; the lion's grey-tan fur and mane turn gold.
+  // Pixels are told apart by hue: flesh is a warm red-orange, fur a
+  // yellower tan or grey. Deep shadows are left as they are.
+  let rich;
+  function richFigure() {
+    if (rich) return rich;
+    rich = document.createElement("canvas");
+    rich.width = figure.naturalWidth;
+    rich.height = figure.naturalHeight;
+    const g = rich.getContext("2d", { willReadFrequently: true });
+    g.drawImage(figure, 0, 0);
+    const img = g.getImageData(0, 0, rich.width, rich.height), d = img.data;
+    const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const GOLD = [196, 146, 52];
+    for (let q = 0; q < d.length; q += 4) {
+      if (!d[q + 3]) continue;
+      const r = d[q] / 255, gg = d[q + 1] / 255, b = d[q + 2] / 255;
+      const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, c = mx - mn;
+      const sat = c / (1 - Math.abs(2 * l - 1) + 1e-6);
+      // How much this pixel is flesh: Hercules' skin sits at a hue of about
+      // 15-32 degrees; the lion's fur and mane are yellower, greener or grey.
+      let h = 0;
+      if (c > 1e-4) h = mx === r ? ((gg - b) / c + 6) % 6 : mx === gg ? (b - r) / c + 2 : (r - gg) / c + 4;
+      h *= 60;
+      const flesh = (1 - ss(29, 36, h)) * ss(6, 12, h) * ss(0.06, 0.12, sat);
+      const lit = ss(0.1, 0.32, l);
+      // Flesh: more chroma, but the reddest tones (flushes, shadows) get
+      // less, and are turned a little toward amber, so they don't go crimson.
+      const y = 0.299 * r + 0.587 * gg + 0.114 * b;
+      const red = 1 - ss(14, 26, h);
+      const deep = 1 - ss(8, 18, h); // the reddest of all: cheek, mane flecks
+      const gain = 1.5 - 0.45 * red - 0.25 * deep;
+      const PALE = 0.1; // his skin lifted a touch toward white, paler than the lion
+      const fr = [y + (r - y) * gain, y + (gg - y) * gain + (r - gg) * (0.22 * red + 0.16 * deep), y + (b - y) * gain].map((v) => v + (1 - v) * PALE);
+      // Fur: drawn partway toward gold, at the pixel's own lightness.
+      const k = l / 0.5;
+      const gold = GOLD.map((v) => Math.min(1, (v / 255) * k * 0.95));
+      const fur = [r + (gold[0] - r) * 0.42, gg + (gold[1] - gg) * 0.42, b + (gold[2] - b) * 0.42];
+      for (let i = 0; i < 3; i++) {
+        const out = fr[i] * flesh + fur[i] * (1 - flesh);
+        const v = [r, gg, b][i] + (out - [r, gg, b][i]) * lit;
+        d[q + i] = Math.max(0, Math.min(255, v * 255));
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return rich;
+  } // meadow depth (blade base y) at which they stand
 
   function paintFigure(g) {
     const [x0, y0] = toWorld([0, 0]);
-    g.drawImage(figure, x0, y0, figure.naturalWidth * FIGURE.scale, figure.naturalHeight * FIGURE.scale);
+    g.drawImage(richFigure(), x0, y0, figure.naturalWidth * FIGURE.scale, figure.naturalHeight * FIGURE.scale);
     g.save();
     g.globalCompositeOperation = "destination-out";
     const fadeA = toWorld([0, FIGURE.fade[0]])[1], fadeB = toWorld([0, FIGURE.fade[1]])[1];
@@ -406,21 +421,20 @@
     leaves = [];
     const [xl, xr] = visible();
     const span = xr - xl;
-    trees = [
+    trees = [].concat([
       // The two oaks close in on narrow screens, to stay in the frame.
       growTree(Math.max(-0.66, Math.min(-0.42, xl + 0.06)), HORIZON + 0.06, 0.5, 1, 0.04),
       growTree(Math.min(0.7, Math.max(0.5, xr - 0.06)), HORIZON + 0.07, 0.52, 2, 0.02),
       growTree(-1.04, HORIZON + 0.03, 0.36, 3, 0.3),
       growTree(1.06, HORIZON + 0.03, 0.34, 4, 0.3),
-    ].filter((tr) => tr.x > xl - 0.35 && tr.x < xr + 0.35);
-    leaves = leaves.filter((l) => trees.includes(l.tr));
-    // Fewer blades right in front of them, so they rise clear.
-    // On narrow screens they span the whole width, so thinning there would
-    // leave a pale band across the frame: keep the grass full instead.
-    const thin = span < 1.2 ? 0 : 1;
+    ].filter((tr) => tr.x > xl - 0.35 && tr.x < xr + 0.35)).slice(0, 0); // the woods are cut
+    leaves = [];
+    // The grass stays full right in front of them: it is all the ground
+    // they have, so it is thickest at their feet.
+    const thin = 0;
     bladeHaze = span < 1.2 ? 0.2 : 0.6;
     const sparse = (x, k, amt) => hash(k, 6, 7) < thin * amt * Math.max(0, 1 - Math.abs(x - 0.02) / 0.32);
-    const nMid = Math.round(5200 * span / 1.6);
+    const nMid = Math.round(6400 * span / 1.6);
     for (let k = 0; k < nMid; k++) {
       const d = 0.03 + 0.97 * Math.pow(hash(k, 1, 7), 1.4);
       const x = xl + hash(k, 2, 7) * span;
@@ -431,11 +445,18 @@
     // where they fade out, so legs and paws meet grass and not bare ground.
     const fadeTop = toWorld([0, FIGURE.fade[0]])[1];
     const [fx0] = toWorld([0, 0]), [fx1] = toWorld([figure.naturalWidth, 0]);
-    for (let k = 0; k < 140; k++) {
+    for (let k = 0; k < 280; k++) {
       const x = fx0 + 0.02 + hash(k, 1, 11) * (fx1 - fx0 - 0.04);
       const base = STAND_DEPTH + 0.005 + hash(k, 2, 11) * 0.07;
       const tip = fadeTop + 0.005 + hash(k, 3, 11) * 0.06;
       mid.push({ x, base, h: base - tip, d: 0.75 + hash(k, 4, 11) * 0.2, ph: hash(k, 5, 11) * 6.28, tone: hash(k, 6, 11), bend: hash(k, 7, 11) - 0.5 });
+    }
+    // A dense tuft right under them, on the ground they stand on.
+    for (let k = 0; k < 900; k++) {
+      const x = fx0 + 0.03 + hash(k, 1, 12) * (fx1 - fx0 - 0.06);
+      const base = 0.74 + Math.pow(hash(k, 2, 12), 0.8) * 0.2;
+      const d = (base - HORIZON - 0.01) / 0.46;
+      mid.push({ x, base, h: 0.03 + d * 0.13 * (0.6 + 0.8 * hash(k, 3, 12)), d, ph: hash(k, 4, 12) * 6.28, tone: hash(k, 5, 12), bend: hash(k, 6, 12) - 0.5 });
     }
     mid.sort((a, b) => a.base - b.base);
     const nNear = Math.round(170 * span / 1.6);
@@ -457,7 +478,8 @@
         near.push({ big: true, x: xl + hash(k, 3, 10) * span, base, h: base - tipY, d: 1, ph: hash(k, 4, 10) * 6.28, tone: hash(k, 5, 10), bend: hash(k, 6, 10) - 0.5 });
       }
     }
-    near.sort((a, b) => a.base - b.base);
+    near = []; // the tall foreground blades are cut: only the grass at their feet stays
+
     for (let k = 0; k < 60; k++) seeds.push({ x: xl + hash(k, 1, 9) * span, y: 0.2 + hash(k, 2, 9) * 0.6, s: hash(k, 3, 9), ph: hash(k, 4, 9) * 6.28 });
   }
 
@@ -477,7 +499,7 @@
     const haze = big ? 0 : (1 - s.d) * bladeHaze;
     const light = Math.min(1, 0.15 + s.tone * 0.4 + w * w * 0.7);
     const c = mix(mix(PALETTE.grassDark, s.tone < 0.15 ? PALETTE.grassLight : PALETTE.grass, light), HAZE, haze);
-    const wb = big ? Math.max(0.0012, s.h * 0.011) : 0.0009 + s.h * 0.014;
+    const wb = big ? Math.max(0.0012, s.h * 0.011) : 0.0011 + s.h * 0.017;
     const cx = s.x + lean * 0.15, cy = s.base - s.h * 0.6;
     g.beginPath();
     g.moveTo(s.x - wb, s.base);
@@ -494,89 +516,6 @@
       }
     }
   }
-
-  // ---------------------------------------------------------- motto
-  // A line over their heads in forced glyphs on the fine grid. Every
-  // letter is built from the same dense character, so all are equally
-  // dark. A transparent link (#banner-link in the page) is laid over it.
-  const BANNER = {
-    text: "IT CAN BE DONE.",
-    glyph: "M",
-    y: 0.185, // centre line
-    size: 0.028, // font height
-    spacing: 0.32, // letter spacing, in font heights
-  };
-  const textMask = document.createElement("canvas");
-  let letters = []; // [{x, y}] in world units, one per letter cell
-  let bannerHW = 0.2; // half-width of the text
-  let bannerHover = false;
-
-  // Lay the lettering out once per resize, at one pixel per fine cell.
-  function buildBanner() {
-    textMask.width = fcols;
-    textMask.height = frows;
-    const m = textMask.getContext("2d", { willReadFrequently: true });
-    m.setTransform(S / fcwCss, 0, 0, S / fchCss, (W / 2 - camX * S) / fcwCss, (H * HORIZON - camY * S) / fchCss);
-    m.textAlign = "left";
-    m.textBaseline = "middle";
-    m.fillStyle = "#000";
-    let size = BANNER.size;
-    const measure = () => {
-      m.font = `900 ${size * S}px ${SERIF}`;
-      return [...BANNER.text].map((c) => m.measureText(c).width / S + size * BANNER.spacing);
-    };
-    let widths = measure();
-    const maxW = Math.min(0.6, (W * 0.62) / S);
-    const total = widths.reduce((p, q) => p + q, 0);
-    if (total > maxW) { size *= maxW / total; widths = measure(); }
-    const textW = widths.reduce((p, q) => p + q, 0);
-    bannerHW = textW / 2;
-    letters = [];
-    const seen = new Uint8Array(fcols * frows);
-    let x = camX - textW / 2;
-    [...BANNER.text].forEach((c, k) => {
-      const x0 = x;
-      x += widths[k];
-      if (c === " ") return;
-      // Letter by letter, so each cell knows which letter it belongs to.
-      m.save();
-      m.setTransform(1, 0, 0, 1, 0, 0);
-      m.clearRect(0, 0, fcols, frows);
-      m.restore();
-      m.save();
-      m.translate(x0 + size * BANNER.spacing / 2, BANNER.y + size * 0.04);
-      m.scale(1 / S, 1 / S);
-      m.fillText(c, 0, 0);
-      m.restore();
-      const d = m.getImageData(0, 0, fcols, frows).data;
-      for (let q = 0; q < fcols * frows; q++) {
-        if (d[4 * q + 3] < 70 || seen[q]) continue;
-        seen[q] = 1;
-        const i = q % fcols, j = (q / fcols) | 0;
-        letters.push({
-          x: camX + ((i + 0.5) * fcwCss - W / 2) / S,
-          y: camY + ((j + 0.5) * fchCss - H * HORIZON) / S,
-        });
-      }
-    });
-    placeBannerLink();
-  }
-
-  function placeBannerLink() {
-    const el = document.getElementById("banner-link");
-    if (!el) return;
-    const sx = (x) => W / 2 + (x - camX) * S, sy = (y) => H * HORIZON + (y - camY) * S;
-    const x0 = camX - bannerHW - 0.01, x1 = camX + bannerHW + 0.01;
-    const y0 = BANNER.y - BANNER.size, y1 = BANNER.y + BANNER.size;
-    el.style.left = sx(x0) + "px";
-    el.style.top = sy(y0) + "px";
-    el.style.width = sx(x1) - sx(x0) + "px";
-    el.style.height = sy(y1) - sy(y0) + "px";
-    el.onmouseenter = () => (bannerHover = true);
-    el.onmouseleave = () => (bannerHover = false);
-  }
-
-  const LETTER = [44, 30, 20], LETTER_HOVER = [150, 36, 28];
 
   // ----------------------------------------------------------------- leaves
   // Leaves torn from the trees, drawn as forced glyphs on top of
@@ -610,9 +549,6 @@
 
   function leafCells(t) {
     leafData.fill(0);
-    // The motto, still.
-    const ink = bannerHover ? LETTER_HOVER : LETTER;
-    for (const p of letters) putLeaf(p.x, p.y, BANNER.glyph, ink);
     if (!leaves.length) return leafData;
     const wind = breeze(t);
     const src = (r) => leaves[Math.floor(r * leaves.length) % leaves.length];
@@ -660,6 +596,23 @@
     for (const s of near) blade(g, s, t, true);
     if (gl && figCols) paintFiguresFine(t, mid.slice(firstFront).concat(near));
     paintSeeds(g, t);
+    footMask(g);
+  }
+
+  // Everything but the meadow around their feet fades out to the white
+  // page: a soft oval centred under them.
+  const FOOT = { x: 0.06, y: 0.74, rx: 0.58, ry: 0.125 };
+  function footMask(g) {
+    g.save();
+    g.translate(FOOT.x, FOOT.y);
+    g.scale(FOOT.rx, FOOT.ry);
+    g.globalCompositeOperation = "destination-in";
+    g.fillStyle = radial(g, 0, 0, 1, [[0, "rgba(0,0,0,1)"], [0.5, "rgba(0,0,0,1)"], [1, "rgba(0,0,0,0)"]]);
+    g.fillRect(-20, -20, 40, 40);
+    g.globalCompositeOperation = "destination-over";
+    g.fillStyle = "#fff";
+    g.fillRect(-20, -20, 40, 40);
+    g.restore();
   }
 
   // -------------------------------------------------------------- WebGL2
@@ -732,6 +685,7 @@
     uniform vec2 uBackScale; // its samples per CSS pixel
     uniform vec2 uCellCss;   // this grid's cell size in CSS pixels
     uniform vec2 uOrigin;    // this grid's first cell, in cells of the full grid
+    uniform float uSat;      // saturation push
     out vec4 o;
     float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     void main() {
@@ -785,7 +739,7 @@
       vec3 g = pow(col, vec3(1.4));
       // Then push saturation so the colours pop against the white.
       float y = dot(g, vec3(0.299, 0.587, 0.114));
-      g = clamp(mix(vec3(y), g, 1.45), 0.0, 1.0);
+      g = clamp(mix(vec3(y), g, uSat), 0.0, 1.0);
       // In cut-out mode, alpha 0 means "not covered", so glyphs count from 1.
       o = vec4(g, float(bi + (uAlpha > 0.5 ? 1 : 0)) / 255.0);
     }`;
@@ -824,7 +778,11 @@
           float gi = floor(c.a * 255.0 + 0.5) - 1.0;
           vec2 f = (p - fc * uFineCellPx) / uFineCellPx;
           vec2 tile = vec2(mod(gi, 16.0), floor(gi / 16.0));
-          float a = min(1.0, texture(uFineAtlas, (tile + f) / vec2(16.0, 6.0)).a * 1.5);
+          float a = min(1.0, texture(uFineAtlas, (tile + f) / vec2(16.0, 6.0)).a * 1.8);
+          // A wash of the cell's colour between the strokes, so the figures
+          // read as solid colour as they do on a phone, where the glyphs are
+          // small enough to blend; the strokes still carry the texture.
+          a = max(a, 0.42);
           o = vec4(mix(vec3(1.0), c.rgb, a), 1.0);
           return;
         }
@@ -834,7 +792,13 @@
       float gi = floor(c.a * 255.0 + 0.5);
       vec2 f = (p - cell * uCellPx) / uCellPx;
       vec2 tile = vec2(mod(gi, 16.0), floor(gi / 16.0));
-      float a = min(1.0, texture(uAtlas, (tile + f) / vec2(16.0, 6.0)).a * 1.35);
+      float a = min(1.0, texture(uAtlas, (tile + f) / vec2(16.0, 6.0)).a * 1.6);
+      // The same wash as the figures', a little lighter, so the grass reads
+      // as colour too. It thins out with the cell's own colour, so the pale
+      // fringes of the patch fade away instead of showing as blocks; empty
+      // cells (glyph 0, a space) stay white.
+      float dark = 1.0 - dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      if (gi > 0.5) a = max(a, 0.3 * smoothstep(0.25, 0.6, dark));
       o = vec4(mix(vec3(1.0), c.rgb, a), 1.0);
     }`;
 
@@ -886,9 +850,9 @@
       figCellTex = tex(gl.NEAREST);
       figFbo = gl.createFramebuffer();
     }
-    const atlas = glyphAtlas(cwd, chd, 600);
+    const atlas = glyphAtlas(cwd, chd, 700);
     [shapeA, shapeB] = shapeVectors(atlas, cwd, chd);
-    const fineAtlas = glyphAtlas(fcw, fch, 700);
+    const fineAtlas = glyphAtlas(fcw, fch, 800);
     [fineShapeA, fineShapeB] = shapeVectors(fineAtlas, fcw, fch);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
@@ -930,6 +894,7 @@
       gl.uniform4fv(gl.getUniformLocation(progCell, "uB"), B);
       gl.uniform1f(gl.getUniformLocation(progCell, "uSeed"), Math.floor(t * 0.8) % 97);
       gl.uniform1f(gl.getUniformLocation(progCell, "uAlpha"), cutout ? 1 : 0);
+      gl.uniform1f(gl.getUniformLocation(progCell, "uSat"), cutout ? 1.55 : 1.6);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, sceneTex);
       gl.uniform1i(gl.getUniformLocation(progCell, "uBack"), 1);
