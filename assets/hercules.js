@@ -104,9 +104,10 @@
     paint.width = SW;
     paint.height = SH;
 
-    // On narrow (portrait) screens, fit the figures to the width; on tall
-    // ones, centre them and their grass in the frame.
-    S = Math.min(H, W * 1.45) * zoom;
+    // On narrow (portrait) screens, fit the figures inside the width with a
+    // margin of white around them; on tall ones, centre them and their grass
+    // in the frame.
+    S = Math.min(H, W * 1.05) * zoom;
     const narrow = W / S < 1;
     camX = narrow ? 0.07 : 0;
     const tall = Math.max(0, Math.min(1, (H / S - 1) / 0.3));
